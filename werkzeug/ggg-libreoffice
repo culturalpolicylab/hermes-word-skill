@@ -1,0 +1,22 @@
+#!/bin/bash
+# LibreOffice mit Live-Schnittstelle. Raeumt vorher eine verwaiste Sperre weg (nach Neustart des Jupyter-Servers).
+HIER=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+LO=${GGG_LO:-$(cat "$HIER/libreoffice-pfad" 2>/dev/null)}
+[ -x "$LO/program/soffice" ] || { echo "LibreOffice nicht gefunden. Bitte installieren.sh ausfuehren." >&2; exit 1; }
+if [ -z "$DISPLAY" ]; then
+  DISPLAY=$(ps -u "$(id -un)" -o args= | grep -o "Xvnc :[0-9]*" | head -1 | cut -d" " -f2)
+  export DISPLAY="${DISPLAY:-:1}"
+fi
+L="${XDG_CONFIG_HOME:-$HOME/.config}/libreoffice/4/.lock"
+if [ -f "$L" ] && ! pgrep -u "$(id -u)" -f soffice.bin >/dev/null; then
+  W=$(sed -n 's/^Host=//p' "$L" | cut -d. -f1)
+  weg=nein
+  if [ "$W" = "$(hostname -s)" ]; then
+    weg=ja   # gleicher Rechner, aber kein LibreOffice mehr da
+  elif K=$(squeue -u "$(id -un)" -h -t R -o %N 2>/dev/null) && [ -n "$K" ] && ! echo "$K" | grep -qw -- "$W"; then
+    weg=ja   # auf dem alten Rechner laeuft nichts mehr von dieser Person
+  fi
+  [ $weg = ja ] && mv -f "$L" "$L.alt"
+fi
+[ -n "$GGG_NUR_PRUEFEN" ] && exit 0
+exec "$LO/program/soffice" --norestore "--accept=pipe,name=ggg_lo_$(id -un);urp;StarOffice.ComponentContext" "$@"
